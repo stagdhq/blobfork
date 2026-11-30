@@ -58,6 +58,10 @@ type forked struct {
 	name  string
 	lower Layer
 
+	// real is the lower layer as given, which may say what anyone may read
+	// of it (publicAccessor).
+	real Layer
+
 	// upper is the fork's, listed with a SAS of blobfork's own: the app's
 	// request is signed for the app's marker, not the fork's.
 	upper  *SASLayer
@@ -121,6 +125,7 @@ func New(ctx context.Context, cfg Config) (*Fork, error) {
 		f.containers[name] = &forked{
 			name:   name,
 			lower:  timed{Layer: lower, container: name},
+			real:   lower,
 			client: client,
 			upper: &SASLayer{
 				URL:    account + "/" + name,
@@ -198,15 +203,40 @@ func (f *Fork) start(ctx context.Context) error {
 			return fmt.Errorf("container %s: %w", name, err)
 		}
 
+		access := f.publicAccess(ctx, c)
+
 		c.markers, err = loadMarkers(ctx, f.hidden, name)
 		if err != nil {
 			return fmt.Errorf("delete markers of %s: %w", name, err)
 		}
 
-		f.Log.Info("blobfork: ready", "container", name, "deleted", c.markers.count())
+		f.Log.Info("blobfork: ready", "container", name, "deleted", c.markers.count(), "public", string(access))
 	}
 
 	return nil
+}
+
+// publicAccess gives the fork's container the real one's public access, so
+// unsigned URLs to a public container work. A real container that can't be
+// asked stays private in the fork: blobfork still serves, with a warning.
+func (f *Fork) publicAccess(ctx context.Context, c *forked) PublicAccess {
+	asker, ok := c.real.(publicAccessor)
+	if !ok {
+		return AccessPrivate
+	}
+
+	access, err := asker.PublicAccess(ctx)
+	if err != nil {
+		f.Log.Warn("blobfork: the real container's public access couldn't be read: the fork's stays as it is", "container", c.name, "err", err)
+
+		return AccessPrivate
+	}
+
+	if err := c.matchAccess(ctx, access); err != nil {
+		f.Log.Warn("blobfork: the fork's public access couldn't be set", "container", c.name, "err", err)
+	}
+
+	return access
 }
 
 // What blobfork steps in for.

@@ -111,6 +111,19 @@ func setup(t *testing.T) *env {
 func setupMany(t *testing.T, n int) []*env {
 	t.Helper()
 
+	return setupWith(t, n, nil)
+}
+
+// setupPublic forks one container that anyone may read, as access says.
+func setupPublic(t *testing.T, access container.PublicAccessType) *env {
+	t.Helper()
+
+	return setupWith(t, 1, &container.CreateOptions{Access: &access})[0]
+}
+
+func setupWith(t *testing.T, n int, create *container.CreateOptions) []*env {
+	t.Helper()
+
 	ctx := t.Context()
 
 	labCred, _ := container.NewSharedKeyCredential("lab", labKey)
@@ -127,7 +140,7 @@ func setupMany(t *testing.T, n int) []*env {
 			t.Fatal(err)
 		}
 
-		if _, err := lab.Create(ctx, nil); err != nil {
+		if _, err := lab.Create(ctx, create); err != nil {
 			t.Fatal(err)
 		}
 
@@ -319,6 +332,75 @@ func TestReadsNeedTheKey(t *testing.T) {
 
 	if res.StatusCode == http.StatusOK {
 		t.Fatal("listed without a key")
+	}
+}
+
+// anonymousGet reads a path of blobfork's with no key or SAS, as a browser
+// does an unsigned URL: its status and body.
+func (e *env) anonymousGet(t *testing.T, path string) (int, string) {
+	t.Helper()
+
+	res, err := http.Get(e.proxy.URL + "/blobfork/" + e.name + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+
+	body, _ := io.ReadAll(res.Body)
+
+	return res.StatusCode, string(body)
+}
+
+// A real container anyone may read blobs of: so may anyone the fork's, the
+// real one's blobs and the fork's own, but not list it, and a blob deleted
+// in the fork stays gone.
+func TestPublicBlobsReadAnonymously(t *testing.T) {
+	e := setupPublic(t, container.PublicAccessTypeBlob)
+	e.seed(t, map[string]string{"logo.png": "lab's logo", "old.png": "old"})
+	e.write(t, "new.png", "fork's")
+
+	if _, err := e.app.NewBlobClient("old.png").Delete(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	for path, want := range map[string]string{"/logo.png": "lab's logo", "/new.png": "fork's"} {
+		if status, body := e.anonymousGet(t, path); status != http.StatusOK || body != want {
+			t.Errorf("%s: %d %q, want 200 %q", path, status, body, want)
+		}
+	}
+
+	if status, _ := e.anonymousGet(t, "/old.png"); status != http.StatusNotFound {
+		t.Errorf("a deleted blob: %d, want 404", status)
+	}
+
+	if status, _ := e.anonymousGet(t, "/nowhere.png"); status != http.StatusNotFound {
+		t.Errorf("a blob in neither: %d, want 404", status)
+	}
+
+	if status, _ := e.anonymousGet(t, "?restype=container&comp=list"); status == http.StatusOK {
+		t.Error("listed without a key, though only blobs are public")
+	}
+}
+
+// A real container anyone may list: so may anyone the fork's, both layers.
+func TestPublicContainerListsAnonymously(t *testing.T) {
+	e := setupPublic(t, container.PublicAccessTypeContainer)
+	e.seed(t, map[string]string{"a.png": "lab's"})
+	e.write(t, "b.png", "fork's")
+
+	status, body := e.anonymousGet(t, "?restype=container&comp=list")
+	if status != http.StatusOK {
+		t.Fatalf("list: %d %s", status, body)
+	}
+
+	for _, name := range []string{"<Name>a.png</Name>", "<Name>b.png</Name>"} {
+		if !strings.Contains(body, name) {
+			t.Errorf("the listing hasn't %s: %s", name, body)
+		}
+	}
+
+	if status, body := e.anonymousGet(t, "/a.png"); status != http.StatusOK || body != "lab's" {
+		t.Errorf("a.png: %d %q", status, body)
 	}
 }
 

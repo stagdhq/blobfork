@@ -27,6 +27,8 @@ Your app talks to blobfork as it talks to Azure or S3, with the SDK it already u
 
 SAS URLs and presigned URLs your app hands a browser, for direct uploads and downloads, point at blobfork and work as they do against Azure and S3.
 
+A real container anyone may read (public access `blob` or `container`) is as public in the fork: blobfork asks it, without the SAS, as it starts, and gives the fork's container the same access level. So the unsigned URLs an app hands a browser for a public container's images work too, and fall through to the real one as signed reads do.
+
 The real container is read with a SAS that can only read and list, and the real bucket with a key that should only read and list, so the fork can't write to it, whatever the app asks.
 
 blobfork answers from the real one only for a request the emulator has checked: the emulator's 404 means the app's key or signature was good. An unsigned request would be anonymous, which a bucket policy in the fork could let in, so the S3 front refuses them before they reach versitygw.

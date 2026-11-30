@@ -188,6 +188,19 @@ func azureCheck(ctx context.Context, out io.Writer, from string) error {
 		fmt.Fprintf(out, "SAS for %s expires %s\n", lower.URL, expiry)
 	}
 
+	access, err := lower.PublicAccess(ctx)
+	if err != nil {
+		return fmt.Errorf("public access of %s: %w", lower.URL, err)
+	}
+
+	switch access {
+	case azure.AccessBlob:
+		fmt.Fprintf(out, "%s: anyone may read its blobs, and so may anyone the fork's\n", lower.URL)
+
+	case azure.AccessContainer:
+		fmt.Fprintf(out, "%s: anyone may list and read it, and so may anyone the fork\n", lower.URL)
+	}
+
 	page, err := lower.List(ctx, azure.ListQuery{MaxResults: 10})
 	if err != nil {
 		return fmt.Errorf("listing %s: %w", lower.URL, err)
