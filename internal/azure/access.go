@@ -1,8 +1,11 @@
 package azure
 
 import (
+	"bytes"
 	"context"
+	"encoding/xml"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/bloberror"
@@ -45,7 +48,10 @@ func (l *SASLayer) PublicAccess(ctx context.Context) (PublicAccess, error) {
 		return AccessContainer, nil
 	}
 
-	status, code, err = l.anonymous(ctx, http.MethodHead, l.URL+"/"+probeBlob)
+	// A GET, not a HEAD: Azure leaves the error code out of an anonymous HEAD's
+	// answer, and a private container's missing blob is a 404 too
+	// (ResourceNotFound), told apart only by it.
+	status, code, err = l.anonymous(ctx, http.MethodGet, l.URL+"/"+probeBlob)
 	if err != nil {
 		return AccessPrivate, err
 	}
@@ -57,22 +63,44 @@ func (l *SASLayer) PublicAccess(ctx context.Context) (PublicAccess, error) {
 	return AccessPrivate, nil
 }
 
-// anonymous sends a request without the SAS: its status and error code.
+// anonymous sends a request without the SAS: its status and error code, from
+// the header or, where Azure leaves that out, the error's body.
 func (l *SASLayer) anonymous(ctx context.Context, method, target string) (int, string, error) {
 	req, err := http.NewRequestWithContext(ctx, method, target, nil)
 	if err != nil {
 		return 0, "", err
 	}
 
+	req.Header.Set("X-Ms-Version", anonymousVersion)
+
 	res, err := l.Client.Do(req)
 	if err != nil {
 		return 0, "", err
 	}
+	defer res.Body.Close()
 
-	res.Body.Close()
+	if code := res.Header.Get("X-Ms-Error-Code"); code != "" || res.StatusCode/100 == 2 {
+		return res.StatusCode, code, nil
+	}
 
-	return res.StatusCode, res.Header.Get("X-Ms-Error-Code"), nil
+	body, err := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+	if err != nil {
+		return 0, "", err
+	}
+
+	var failure struct {
+		Code string `xml:"Code"`
+	}
+
+	// A body that isn't Azure's error leaves the code empty: private, then.
+	_ = xml.Unmarshal(bytes.TrimPrefix(body, []byte("\xef\xbb\xbf")), &failure)
+
+	return res.StatusCode, failure.Code, nil
 }
+
+// anonymousVersion is the x-ms-version the probes ask with: without one,
+// Azure answers anonymous requests as its oldest version does.
+const anonymousVersion = "2021-08-06"
 
 // matchAccess gives the fork's container the real one's public access, when
 // it differs, keeping the stored access policies the app may have set.
