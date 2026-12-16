@@ -19,6 +19,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/bloberror"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/container"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/sas"
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/service"
 
 	"github.com/stagdhq/blobfork/internal/telemetry"
 )
@@ -38,6 +39,11 @@ type Config struct {
 	// the real ones', each with the real container under it.
 	Containers map[string]Layer
 
+	// CORS is the origins a browser may reach the fork from, apart by
+	// commas: "*" (or empty) for any, CORSOff to leave the account's rules
+	// as they are.
+	CORS string
+
 	Log *slog.Logger
 }
 
@@ -49,6 +55,7 @@ type Fork struct {
 
 	containers map[string]*forked
 	hidden     *container.Client
+	service    *service.Client
 	proxy      *httputil.ReverseProxy
 }
 
@@ -106,10 +113,16 @@ func New(ctx context.Context, cfg Config) (*Fork, error) {
 		return nil, err
 	}
 
+	svc, err := service.NewClientWithSharedKeyCredential(account+"/", cred, &service.ClientOptions{ClientOptions: options.ClientOptions})
+	if err != nil {
+		return nil, err
+	}
+
 	f := &Fork{
 		Config:     cfg,
 		containers: map[string]*forked{},
 		hidden:     hidden,
+		service:    svc,
 	}
 
 	for name, lower := range cfg.Containers {
@@ -195,6 +208,19 @@ func (f *Fork) start(ctx context.Context) error {
 
 		case <-time.After(500 * time.Millisecond):
 		}
+	}
+
+	if f.CORS != CORSOff {
+		origins := f.CORS
+		if origins == "" {
+			origins = "*"
+		}
+
+		if err := setCORS(ctx, f.service, origins); err != nil {
+			return err
+		}
+
+		f.Log.Info("blobfork: browsers may reach the fork", "origins", origins)
 	}
 
 	for name, c := range f.containers {

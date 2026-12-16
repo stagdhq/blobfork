@@ -95,10 +95,21 @@ func azureServeCommand(version string) *cli.Command {
 				Sources:     cli.EnvVars("BLOBFORK_KEY"),
 				DefaultText: "Azurite's",
 			},
+			&cli.StringFlag{
+				Name:    "cors",
+				Usage:   "the origins a browser may reach the fork from, apart by commas: * for any, off to leave the account's CORS rules as they are",
+				Value:   "*",
+				Sources: cli.EnvVars("BLOBFORK_CORS"),
+			},
 			logFlag(),
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			log, err := logger(cmd)
+			if err != nil {
+				return err
+			}
+
+			cors, err := azure.CORSOrigins(cmd.String("cors"))
 			if err != nil {
 				return err
 			}
@@ -126,6 +137,7 @@ func azureServeCommand(version string) *cli.Command {
 				Account:    cmd.String("account"),
 				Key:        key,
 				Containers: containers,
+				CORS:       cors,
 				Log:        log,
 			})
 			if err != nil {

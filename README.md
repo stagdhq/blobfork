@@ -27,6 +27,8 @@ Your app talks to blobfork as it talks to Azure or S3, with the SDK it already u
 
 SAS URLs and presigned URLs your app hands a browser, for direct uploads and downloads, point at blobfork and work as they do against Azure and S3.
 
+A browser can reach the fork straight, as it reaches a real account with CORS rules set in the portal: blobfork gives the account one CORS rule as it starts, any origin unless `--cors` says which, every method and header. Azurite starts with none, and refuses every preflight. An app that sets rules of its own (Set Blob Service Properties) after blobfork starts keeps them until blobfork starts again. The rule lets a page send a request; the SAS or the key still decides what it may do.
+
 A real container anyone may read (public access `blob` or `container`) is as public in the fork: blobfork asks it, without the SAS, as it starts, and gives the fork's container the same access level. So the unsigned URLs an app hands a browser for a public container's images work too, and fall through to the real one as signed reads do.
 
 The real container is read with a SAS that can only read and list, and the real bucket with a key that should only read and list, so the fork can't write to it, whatever the app asks.
@@ -78,6 +80,7 @@ The image runs Azurite inside, on 10010, with blobfork in front of it on 10000; 
 | `--key` | `BLOBFORK_KEY` | Azurite's well-known key | Its key, `AccountKey`. |
 | `--listen` | `BLOBFORK_LISTEN` | `:10000` | Where the app reaches blobfork. |
 | `--azurite` | `BLOBFORK_AZURITE` | `http://127.0.0.1:10010` | Azurite's blob endpoint, without the account. |
+| `--cors` | `BLOBFORK_CORS` | `*` | The origins a browser may reach the fork from, apart by commas, for the account's CORS rule; `off` leaves the account's rules as they are. |
 | `--log-level` | `BLOBFORK_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 
 `blobfork azure check --from <url>` lists each real container and reads a blob of it, and warns if a SAS could write.
