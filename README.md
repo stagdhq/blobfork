@@ -29,6 +29,8 @@ SAS URLs and presigned URLs your app hands a browser, for direct uploads and dow
 
 A browser can reach the fork straight, as it reaches a real account with CORS rules set in the portal: blobfork gives the account one CORS rule as it starts, any origin unless `--cors` says which, every method and header. Azurite starts with none, and refuses every preflight. An app that sets rules of its own (Set Blob Service Properties) after blobfork starts keeps them until blobfork starts again. The rule lets a page send a request; the SAS or the key still decides what it may do.
 
+A copy whose source is in the app's account (Copy Blob, Put Blob and Put Block From URL) is made from Azurite itself, wherever the source URL points: the app names it at its own endpoint, which Azurite may not reach (a preview's public address), and Azurite checks a source with a SAS by asking for it there. blobfork points the source at Azurite and, for a request signed with Shared Key, signs it again with the account's key, after checking the app's signature, so a copy Azurite would have refused is refused still.
+
 A real container anyone may read (public access `blob` or `container`) is as public in the fork: blobfork asks it, without the SAS, as it starts, and gives the fork's container the same access level. So the unsigned URLs an app hands a browser for a public container's images work too, and fall through to the real one as signed reads do.
 
 The real container is read with a SAS that can only read and list, and the real bucket with a key that should only read and list, so the fork can't write to it, whatever the app asks.

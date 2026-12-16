@@ -8,11 +8,13 @@ import (
 	"log/slog"
 	"maps"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -64,13 +66,24 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// startAzurite runs Azurite on the same port inside its container and out,
+// so it reaches its own address, as it does in the image: it asks for a copy
+// source with a SAS there.
 func startAzurite() (func(), error) {
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+
+	port := strconv.Itoa(free.Addr().(*net.TCPAddr).Port)
+	free.Close()
+
 	out, err := exec.Command(
 		"docker", "run", "-d",
-		"-p", "127.0.0.1::10000",
+		"-p", "127.0.0.1:"+port+":"+port,
 		"-e", "AZURITE_ACCOUNTS=blobfork:"+forkKey+";lab:"+labKey,
 		azuriteImage,
-		"azurite-blob", "--blobHost", "0.0.0.0", "--inMemoryPersistence", "--skipApiVersionCheck", "--disableProductStyleUrl",
+		"azurite-blob", "--blobHost", "0.0.0.0", "--blobPort", port, "--inMemoryPersistence", "--skipApiVersionCheck", "--disableProductStyleUrl",
 	).Output()
 	if err != nil {
 		return nil, fmt.Errorf("docker run: %w: %s", err, stderr(err))
@@ -80,7 +93,7 @@ func startAzurite() (func(), error) {
 	id := strings.TrimSpace(string(out))
 	stop := func() { exec.Command("docker", "rm", "-f", id).Run() }
 
-	address, err := dockerPort(id, "10000/tcp")
+	address, err := dockerPort(id, port+"/tcp")
 	if err != nil {
 		stop()
 

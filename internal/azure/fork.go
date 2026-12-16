@@ -168,6 +168,8 @@ func New(ctx context.Context, cfg Config) (*Fork, error) {
 
 			// Azurite writes the app's host into listings and copy sources.
 			r.Out.Host = r.In.Host
+
+			f.localCopy(r.Out, target)
 		},
 		Transport:      telemetry.Transport(http.DefaultTransport),
 		ModifyResponse: f.modify,
