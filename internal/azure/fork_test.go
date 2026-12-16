@@ -168,6 +168,7 @@ func setupWith(t *testing.T, n int, create *container.CreateOptions) []*env {
 		Account:    "blobfork",
 		Key:        forkKey,
 		Containers: containers,
+		CORS:       []string{"*"},
 		Log:        slog.New(slog.DiscardHandler),
 	})
 	if err != nil {

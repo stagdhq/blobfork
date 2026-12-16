@@ -9,9 +9,6 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/service"
 )
 
-// CORSOff leaves the account's CORS rules as they are.
-const CORSOff = "off"
-
 // corsMethods are the methods a browser may send: every one the blob API
 // takes.
 const corsMethods = "DELETE,GET,HEAD,MERGE,OPTIONS,POST,PATCH,PUT"
@@ -26,10 +23,10 @@ const corsMaxAge = 3600
 // none and refuses every preflight (CorsPreflightFailure). The fork's other
 // service properties are left as they are, and an app that sets rules of its
 // own after blobfork starts keeps them until blobfork starts again.
-func setCORS(ctx context.Context, client *service.Client, origins string) error {
+func setCORS(ctx context.Context, client *service.Client, origins []string) error {
 	_, err := client.SetProperties(ctx, &service.SetPropertiesOptions{
 		CORS: []*service.CORSRule{{
-			AllowedOrigins:  to.Ptr(origins),
+			AllowedOrigins:  to.Ptr(strings.Join(origins, ",")),
 			AllowedMethods:  to.Ptr(corsMethods),
 			AllowedHeaders:  to.Ptr("*"),
 			ExposedHeaders:  to.Ptr("*"),
@@ -37,32 +34,8 @@ func setCORS(ctx context.Context, client *service.Client, origins string) error 
 		}},
 	})
 	if err != nil {
-		return fmt.Errorf("CORS rules for %s: %w", origins, err)
+		return fmt.Errorf("CORS rules for %v: %w", origins, err)
 	}
 
 	return nil
-}
-
-// CORSOrigins reads --cors: "*", origins apart by commas or spaces, or
-// "off". Empty is "*".
-func CORSOrigins(value string) (string, error) {
-	value = strings.TrimSpace(value)
-
-	if value == "" || value == "*" {
-		return "*", nil
-	}
-
-	if value == CORSOff {
-		return CORSOff, nil
-	}
-
-	origins := strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' })
-
-	for _, origin := range origins {
-		if origin != "*" && !strings.HasPrefix(origin, "http://") && !strings.HasPrefix(origin, "https://") {
-			return "", fmt.Errorf("--cors: %q isn't an origin (https://app.example.com), * or off", origin)
-		}
-	}
-
-	return strings.Join(origins, ","), nil
 }

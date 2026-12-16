@@ -44,6 +44,11 @@ type Config struct {
 	// real ones', each with the real bucket under it.
 	Buckets map[string]Layer
 
+	// CORS is the origins a browser may reach the fork from ("*" for any),
+	// for each bucket's CORS rule. None leaves the buckets' rules as they
+	// are.
+	CORS []string
+
 	Log *slog.Logger
 }
 
@@ -165,6 +170,12 @@ func (f *Fork) start(ctx context.Context) error {
 			return err
 		}
 
+		if len(f.CORS) > 0 {
+			if err := b.upper.setCORS(ctx, f.CORS); err != nil {
+				return err
+			}
+		}
+
 		var err error
 
 		b.markers, err = loadMarkers(ctx, f.hidden, name)
@@ -172,7 +183,7 @@ func (f *Fork) start(ctx context.Context) error {
 			return fmt.Errorf("delete markers of %s: %w", name, err)
 		}
 
-		f.Log.Info("blobfork: ready", "bucket", name, "deleted", b.markers.count())
+		f.Log.Info("blobfork: ready", "bucket", name, "deleted", b.markers.count(), "cors", strings.Join(f.CORS, ","))
 	}
 
 	return nil

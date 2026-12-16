@@ -130,7 +130,10 @@ The image runs versitygw inside, on 7070 with the app's key as its root account'
 | `--listen` | `BLOBFORK_LISTEN` | `:4566` | Where the app reaches blobfork. |
 | `--trust-forwarded-host` | `BLOBFORK_TRUST_FORWARDED_HOST` | off | Check signatures, presigned URLs too, against `X-Forwarded-Host`: for blobfork behind a proxy that passes on a host of its own. Only behind one, as anyone reaching blobfork directly could set it. |
 | `--versitygw` | `BLOBFORK_VERSITYGW` | `http://127.0.0.1:7070` | versitygw's endpoint. |
+| `--cors` | `BLOBFORK_CORS` | `*` | The origins a browser may reach the fork from, apart by commas, for each bucket's CORS rule; `off` leaves the buckets' rules as they are. |
 | `--log-level` | `BLOBFORK_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+
+A browser can reach the fork with a presigned URL, as it reaches a real bucket with CORS rules: blobfork gives each of the fork's buckets one CORS rule as it starts, any origin unless `--cors` says which, every method and header. versitygw's buckets start with none, and the real bucket's can't be read with a key that only reads and lists. An app that sets rules of its own (PutBucketCors) after blobfork starts keeps them until blobfork starts again.
 
 SigV4 signs the host the app sends to, so blobfork has to see that host: directly, or in `X-Forwarded-Host` with `--trust-forwarded-host`. Azure's signatures don't cover the host, so the Azure front needs neither.
 

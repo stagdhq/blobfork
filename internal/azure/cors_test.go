@@ -34,21 +34,3 @@ func TestCORSPreflight(t *testing.T) {
 		t.Fatalf("preflight: no Access-Control-Allow-Origin")
 	}
 }
-
-func TestCORSOrigins(t *testing.T) {
-	for value, want := range map[string]string{
-		"":                                      "*",
-		"*":                                     "*",
-		"off":                                   CORSOff,
-		"https://a.example.com, https://b.test": "https://a.example.com,https://b.test",
-	} {
-		got, err := CORSOrigins(value)
-		if err != nil || got != want {
-			t.Errorf("CORSOrigins(%q) = %q, %v; want %q", value, got, err, want)
-		}
-	}
-
-	if _, err := CORSOrigins("example.com"); err == nil {
-		t.Error("CORSOrigins(example.com): no error")
-	}
-}

@@ -164,10 +164,16 @@ func s3ServeCommand(version string) *cli.Command {
 				Value:   "us-east-1",
 				Sources: cli.EnvVars("BLOBFORK_REGION"),
 			},
+			corsFlag(),
 			logFlag(),
 		),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			log, err := logger(cmd)
+			if err != nil {
+				return err
+			}
+
+			cors, err := corsOrigins(cmd)
 			if err != nil {
 				return err
 			}
@@ -194,6 +200,7 @@ func s3ServeCommand(version string) *cli.Command {
 				Region:             cmd.String("region"),
 				TrustForwardedHost: cmd.Bool("trust-forwarded-host"),
 				Buckets:            buckets,
+				CORS:               cors,
 				Log:                log,
 			})
 			if err != nil {

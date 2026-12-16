@@ -167,6 +167,7 @@ func setupMany(t *testing.T, n int) []*env {
 		Credentials: testCredentials,
 		Region:      "us-east-1",
 		Buckets:     buckets,
+		CORS:        []string{"*"},
 		Log:         slog.New(slog.DiscardHandler),
 	})
 	if err != nil {

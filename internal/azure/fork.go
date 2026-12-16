@@ -39,10 +39,10 @@ type Config struct {
 	// the real ones', each with the real container under it.
 	Containers map[string]Layer
 
-	// CORS is the origins a browser may reach the fork from, apart by
-	// commas: "*" (or empty) for any, CORSOff to leave the account's rules
-	// as they are.
-	CORS string
+	// CORS is the origins a browser may reach the fork from ("*" for any),
+	// for the account's CORS rule. None leaves the account's rules as they
+	// are.
+	CORS []string
 
 	Log *slog.Logger
 }
@@ -210,17 +210,12 @@ func (f *Fork) start(ctx context.Context) error {
 		}
 	}
 
-	if f.CORS != CORSOff {
-		origins := f.CORS
-		if origins == "" {
-			origins = "*"
-		}
-
-		if err := setCORS(ctx, f.service, origins); err != nil {
+	if len(f.CORS) > 0 {
+		if err := setCORS(ctx, f.service, f.CORS); err != nil {
 			return err
 		}
 
-		f.Log.Info("blobfork: browsers may reach the fork", "origins", origins)
+		f.Log.Info("blobfork: browsers may reach the fork", "origins", strings.Join(f.CORS, ","))
 	}
 
 	for name, c := range f.containers {

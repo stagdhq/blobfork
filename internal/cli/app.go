@@ -99,6 +99,44 @@ func serve(ctx context.Context, version, addr string, handler http.Handler, log 
 }
 
 // listenFlag is where blobfork serves the app, for serve and health.
+// corsFlag is the origins a browser may reach the fork from, for its CORS
+// rules.
+func corsFlag() *cli.StringFlag {
+	return &cli.StringFlag{
+		Name:    "cors",
+		Usage:   "the origins a browser may reach the fork from, apart by commas: * for any, off to leave the CORS rules as they are",
+		Value:   "*",
+		Sources: cli.EnvVars("BLOBFORK_CORS"),
+	}
+}
+
+// corsOff leaves the CORS rules as they are.
+const corsOff = "off"
+
+// corsOrigins reads --cors: "*", origins apart by commas or spaces, or "off"
+// (none). Empty is "*".
+func corsOrigins(cmd *cli.Command) ([]string, error) {
+	value := strings.TrimSpace(cmd.String("cors"))
+
+	if value == corsOff {
+		return nil, nil
+	}
+
+	origins := strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' })
+
+	if len(origins) == 0 {
+		return []string{"*"}, nil
+	}
+
+	for _, origin := range origins {
+		if origin != "*" && !strings.HasPrefix(origin, "http://") && !strings.HasPrefix(origin, "https://") {
+			return nil, fmt.Errorf("--cors: %q isn't an origin (https://app.example.com), * or off", origin)
+		}
+	}
+
+	return origins, nil
+}
+
 func listenFlag(value string) *cli.StringFlag {
 	return &cli.StringFlag{
 		Name:    "listen",
